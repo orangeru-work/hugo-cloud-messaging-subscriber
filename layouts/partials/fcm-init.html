@@ -4,18 +4,18 @@
   import { getFirestore, collection, query, where, getDocs, addDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-firestore.js";
   import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-auth.js";
 
-  // Get configuration from Hugo params
+  // Get configuration from Hugo params (Params.cloudMessaging)
   const firebaseConfig = {
-    apiKey: "{{ .apiKey }}",
-    authDomain: "{{ .authDomain }}",
-    projectId: "{{ .projectId }}",
-    storageBucket: "{{ .storageBucket }}",
-    messagingSenderId: "{{ .messagingSenderId }}",
-    appId: "{{ .appId }}",
-    measurementId: "{{ .measurementId }}"
+    apiKey: "{{ .firebase.apiKey }}",
+    authDomain: "{{ .firebase.authDomain }}",
+    projectId: "{{ .firebase.projectId }}",
+    storageBucket: "{{ .firebase.storageBucket }}",
+    messagingSenderId: "{{ .firebase.messagingSenderId }}",
+    appId: "{{ .firebase.appId }}",
+    measurementId: "{{ .firebase.measurementId }}"
   };
 
-  const vapidKey = "{{ .vapidKey }}";
+  const vapidKey = "{{ .firebase.vapidKey }}";
   const userIdKey = "{{ .userIdKey | default "fcmUserId" }}";
   const categoriesKey = "{{ .categoriesKey | default "fcmNotificationCategories" }}";
   const serviceWorkerPath = "{{ .serviceWorkerPath | default "/firebase-messaging-sw.js" }}";

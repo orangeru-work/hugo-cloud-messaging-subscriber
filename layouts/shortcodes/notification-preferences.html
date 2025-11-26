@@ -1,5 +1,5 @@
-{{- $categories := .Site.Params.fcmCategories | default (slice (dict "value" "all" "name" "All" "description" "All notifications")) -}}
-{{- $categoriesKey := .Site.Params.fcmCategoriesKey | default "fcmNotificationCategories" -}}
+{{- $categories := .Site.Params.cloudMessaging.categories | default (slice (dict "value" "all" "name" "All" "description" "All notifications")) -}}
+{{- $categoriesKey := .Site.Params.cloudMessaging.categoriesKey | default "fcmNotificationCategories" -}}
 
 <style>
 .fcm-preferences-container {

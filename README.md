@@ -43,60 +43,49 @@ theme:
 
 ## Configuration
 
-### Required Configuration
-
-Add Firebase configuration to your `hugo.yaml`:
+Add to your `hugo.yaml`:
 
 ```yaml
 Params:
-  firebaseMessaging:
-    apiKey: 'YOUR_API_KEY'
-    authDomain: 'YOUR_PROJECT.firebaseapp.com'
-    projectId: 'YOUR_PROJECT'
-    storageBucket: 'YOUR_PROJECT.firebasestorage.app'
-    messagingSenderId: 'YOUR_SENDER_ID'
-    appId: 'YOUR_APP_ID'
-    measurementId: 'YOUR_MEASUREMENT_ID'
-    vapidKey: 'YOUR_VAPID_KEY'
-```
+  cloudMessaging:
+    # Firebase configuration (required)
+    firebase:
+      apiKey: 'YOUR_API_KEY'
+      authDomain: 'YOUR_PROJECT.firebaseapp.com'
+      projectId: 'YOUR_PROJECT'
+      storageBucket: 'YOUR_PROJECT.firebasestorage.app'
+      messagingSenderId: 'YOUR_SENDER_ID'
+      appId: 'YOUR_APP_ID'
+      measurementId: 'YOUR_MEASUREMENT_ID'
+      vapidKey: 'YOUR_VAPID_KEY'
 
-### Optional Configuration
+    # User ID localStorage key (optional, default: "fcmUserId")
+    userIdKey: "memberId"
 
-```yaml
-Params:
-  firebaseMessaging:
-    # ... required config above ...
+    # Categories localStorage key (optional, default: "fcmNotificationCategories")
+    categoriesKey: "notificationCategories"
 
-  # User ID localStorage key (default: "fcmUserId")
-  fcmUserIdKey: "MemberId"
+    # Service worker path (optional, default: "/firebase-messaging-sw.js")
+    serviceWorkerPath: "/firebase-messaging-sw.js"
 
-  # Categories localStorage key (default: "fcmNotificationCategories")
-  fcmCategoriesKey: "NotificationCategories"
+    # Notification categories (optional)
+    categories:
+      - value: "all"
+        name: "All"
+        description: "General announcements and important updates"
+      - value: "new-content"
+        name: "New Content"
+        description: "Website updates, new blog posts, and newsletters"
+      - value: "social"
+        name: "Social"
+        description: "Social events and gatherings"
+      - value: "urgent"
+        name: "Urgent"
+        description: "Time-sensitive alerts"
 
-  # Service worker path (default: "/firebase-messaging-sw.js")
-  fcmServiceWorkerPath: "/firebase-messaging-sw.js"
-
-  # Default notification categories
-  fcmCategories:
-    - value: "all"
-      name: "All"
-      description: "General announcements and important updates"
-    - value: "new-content"
-      name: "New Content"
-      description: "Website updates, new blog posts, and newsletters"
-    - value: "reminders"
-      name: "Reminders"
-      description: "Meeting reminders and deadlines"
-    - value: "social"
-      name: "Social"
-      description: "Social events and gatherings"
-    - value: "urgent"
-      name: "Urgent"
-      description: "Time-sensitive alerts"
-
-  # Default categories to subscribe to (default: ["all"])
-  fcmDefaultCategories:
-    - "all"
+    # Default categories to subscribe to (optional, default: ["all"])
+    defaultCategories:
+      - "all"
 ```
 
 ## Usage
@@ -106,7 +95,7 @@ Params:
 Add to your `layouts/partials/head.html` or main layout:
 
 ```html
-{{ with .Site.Params.firebaseMessaging }}
+{{ with .Site.Params.cloudMessaging }}
   {{ partial "fcm-init.html" . }}
 {{ end }}
 ```
@@ -114,7 +103,7 @@ Add to your `layouts/partials/head.html` or main layout:
 ### Add Bell Icon for Notification Settings
 
 ```html
-{{ with .Site.Params.firebaseMessaging }}
+{{ if .Site.Params.cloudMessaging }}
   {{ partial "fcm-bell-icon.html" (dict
     "bellOnIcon" "/bell.svg"
     "bellOffIcon" "/bell-off.svg"
