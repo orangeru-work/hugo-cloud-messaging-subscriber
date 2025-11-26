@@ -1,5 +1,5 @@
-{{- $categories := .Site.Params.fcmCategories | default (slice (dict "value" "all" "name" "All" "description" "All notifications")) -}}
-{{- $categoriesKey := .Site.Params.fcmCategoriesKey | default "fcmNotificationCategories" -}}
+{{- $categories := .Site.Params.cloudMessaging.categories | default (slice (dict "value" "all" "name" "All" "description" "All notifications")) -}}
+{{- $categoriesKey := .Site.Params.cloudMessaging.categoriesKey | default "fcmNotificationCategories" -}}
 
 <style>
 .fcm-preferences-container {
@@ -86,9 +86,18 @@
   <p style="color: #666; margin-bottom: 1.5rem;">You can update these preferences at any time. Changes take effect immediately.</p>
 
   <div id="fcm-categories-list">
+    <!-- Master "All" toggle -->
+    <label class="fcm-category-option" style="border: 2px solid #d68a4b;">
+      <input type="checkbox" id="fcm-all-categories" checked>
+      <div class="fcm-category-label">
+        <div class="fcm-category-name">All Notifications</div>
+        <div class="fcm-category-description">Select or deselect all categories at once</div>
+      </div>
+    </label>
+
     {{- range $categories }}
     <label class="fcm-category-option">
-      <input type="checkbox" value="{{ .value }}" checked>
+      <input type="checkbox" class="fcm-category-checkbox" value="{{ .value }}" checked>
       <div class="fcm-category-label">
         <div class="fcm-category-name">{{ .name }}</div>
         <div class="fcm-category-description">{{ .description }}</div>
@@ -105,28 +114,87 @@
 <script type="module">
   const categoriesKey = "{{ $categoriesKey }}";
 
+  // Master "All" checkbox handler
+  const allCheckbox = document.getElementById('fcm-all-categories');
+  const categoryCheckboxes = document.querySelectorAll('.fcm-category-checkbox');
+
+  allCheckbox.addEventListener('change', () => {
+    categoryCheckboxes.forEach(cb => {
+      cb.checked = allCheckbox.checked;
+    });
+  });
+
+  // Update "All" checkbox when individual categories change
+  categoryCheckboxes.forEach(cb => {
+    cb.addEventListener('change', () => {
+      const allChecked = Array.from(categoryCheckboxes).every(checkbox => checkbox.checked);
+      const noneChecked = Array.from(categoryCheckboxes).every(checkbox => !checkbox.checked);
+
+      if (allChecked) {
+        allCheckbox.checked = true;
+        allCheckbox.indeterminate = false;
+      } else if (noneChecked) {
+        allCheckbox.checked = false;
+        allCheckbox.indeterminate = false;
+      } else {
+        allCheckbox.indeterminate = true;
+      }
+    });
+  });
+
   // Load saved preferences on page load
   window.addEventListener('load', () => {
     const saved = localStorage.getItem(categoriesKey);
     if (saved) {
       const categories = JSON.parse(saved);
-      document.querySelectorAll('#fcm-categories-list input[type="checkbox"]').forEach(checkbox => {
+      categoryCheckboxes.forEach(checkbox => {
         checkbox.checked = categories.includes(checkbox.value);
       });
+
+      // Update "All" checkbox state
+      const allChecked = Array.from(categoryCheckboxes).every(cb => cb.checked);
+      const noneChecked = Array.from(categoryCheckboxes).every(cb => !cb.checked);
+
+      if (allChecked) {
+        allCheckbox.checked = true;
+        allCheckbox.indeterminate = false;
+      } else if (noneChecked) {
+        allCheckbox.checked = false;
+        allCheckbox.indeterminate = false;
+      } else {
+        allCheckbox.indeterminate = true;
+      }
+    } else {
+      // No saved preferences - initialize localStorage with all checked categories
+      const allCategories = Array.from(categoryCheckboxes).map(cb => cb.value);
+      localStorage.setItem(categoriesKey, JSON.stringify(allCategories));
+      console.log('Initialized localStorage with default categories:', allCategories);
     }
   });
 
   window.saveFCMPreferences = function() {
-    const checkboxes = document.querySelectorAll('#fcm-categories-list input[type="checkbox"]:checked');
+    // Only save actual category checkboxes, not the "All" master checkbox
+    const checkboxes = document.querySelectorAll('.fcm-category-checkbox:checked');
     const selectedCategories = Array.from(checkboxes).map(cb => cb.value);
-
-    // Save to localStorage
-    localStorage.setItem(categoriesKey, JSON.stringify(selectedCategories));
-
-    // Show success message
     const statusDiv = document.getElementById('fcm-status-message');
-    statusDiv.className = 'fcm-status-message success';
-    statusDiv.textContent = 'Preferences saved! Your notification settings have been updated.';
+
+    try {
+      // Save to localStorage
+      localStorage.setItem(categoriesKey, JSON.stringify(selectedCategories));
+
+      // Dispatch custom event to notify fcm-init to update Firestore
+      window.dispatchEvent(new CustomEvent('fcm-categories-updated', {
+        detail: { categories: selectedCategories }
+      }));
+
+      // Show success message
+      statusDiv.className = 'fcm-status-message success';
+      statusDiv.textContent = 'Preferences saved! Reload the page to sync with server.';
+    } catch (error) {
+      console.error('Error saving preferences:', error);
+      statusDiv.className = 'fcm-status-message error';
+      statusDiv.textContent = 'Error saving preferences. Please try again.';
+    }
 
     // Hide message after 3 seconds
     setTimeout(() => {
@@ -135,3 +203,5 @@
     }, 3000);
   };
 </script>
+
+{{ $serviceworker := resources.Get "js/firebase-messaging-sw.js" }}

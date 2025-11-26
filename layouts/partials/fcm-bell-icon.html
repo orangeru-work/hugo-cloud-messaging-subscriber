@@ -1,6 +1,9 @@
 {{- $bellOnIcon := .bellOnIcon | default "/bell.svg" -}}
 {{- $bellOffIcon := .bellOffIcon | default "/bell-off.svg" -}}
 {{- $preferencesUrl := .preferencesUrl | default "/notification-preferences" -}}
+{{- $userIdKey := .userIdKey | default "fcmUserId" -}}
+{{- $userIdKeyRequired := .userIdKeyRequired | default false -}}
+{{- $categoriesKey := .categoriesKey | default "fcmNotificationCategories" -}}
 
 <a id="fcm-bell-link" href="{{ $preferencesUrl }}">
   <img id="fcm-bell" title="checking notification status" style="visibility: hidden; cursor: pointer;"
@@ -9,23 +12,98 @@
 <script type="module">
   const bell = document.getElementById("fcm-bell")
   const bellLink = document.getElementById("fcm-bell-link")
+  
+  const userIdKey = "{{ $userIdKey }}";
+  const userIdKeyRequired = {{ $userIdKeyRequired }};
+  const categoriesKey = "{{ $categoriesKey }}";
 
-  // Check current permission without requesting
+  // Check if user ID is required and if it exists
+  if (userIdKeyRequired) {
+    const userId = localStorage.getItem(userIdKey);
+    if (!userId) {
+      // User ID is required but not present - don't show bell at all
+      console.log('Bell icon: userIdKeyRequired is true but userId not found in localStorage, hiding bell');
+      bellLink.style.display = 'none';
+      return;
+    }
+  }
+
+  // Check if iOS and not in PWA mode
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isInStandaloneMode = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+
+  // Check current permission and categories
   const permission = Notification.permission;
+  const savedCategories = localStorage.getItem(categoriesKey);
+  const hasCategories = savedCategories && JSON.parse(savedCategories).length > 0;
 
-  if (permission === 'granted') {
+  if (permission === 'granted' && hasCategories) {
+    // Notifications enabled and has categories selected
     bell.title = 'notification preferences'
     bell.src = "{{ $bellOnIcon }}"
     bellLink.href = "{{ $preferencesUrl }}"
+  } else if (permission === 'granted' && !hasCategories) {
+    // Notifications enabled but no categories - show as off
+    bell.title = 'notifications disabled - no categories selected'
+    bell.src = "{{ $bellOffIcon }}"
+    bellLink.href = "{{ $preferencesUrl }}"
+  } else if (isIOS && !isInStandaloneMode) {
+    // iOS but not in PWA mode - show special message
+    bell.title = 'iOS: Add to Home Screen to enable notifications';
+    bell.src = "{{ $bellOffIcon }}"
+    bellLink.href = "#"
+    bellLink.onclick = (e) => {
+      e.preventDefault();
+      alert('Push notifications on iPhone/iPad require:\n\n1. Add this site to your Home Screen\n2. Open from the Home Screen icon\n3. Click the bell icon and approve BOTH permission dialogs\n\nTap the Share button (box with up arrow) and select "Add to Home Screen"');
+    };
   } else {
+    // Not granted - need to enable notifications
     bell.title = 'enable notifications';
     bell.src = "{{ $bellOffIcon }}"
     bellLink.href = "#"
     bellLink.onclick = async (e) => {
       e.preventDefault();
-      const newPermission = await Notification.requestPermission();
-      if (newPermission === 'granted') {
-        window.location.reload();
+      console.log('Bell icon clicked - enabling notifications');
+
+      // Check if iOS - if so, skip Notification.requestPermission and go straight to fcmGetToken
+      // which will handle both notification and push permission via pushManager
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+
+      if (isIOS) {
+        console.log('iOS detected, calling fcmGetToken directly...');
+
+        // Call the token function directly which will handle push subscription
+        if (typeof window.fcmGetToken === 'function') {
+          const success = await window.fcmGetToken();
+          console.log('fcmGetToken result:', success);
+
+          if (success) {
+            // Redirect to preferences instead of reloading
+            window.location.href = "{{ $preferencesUrl }}";
+          }
+        } else {
+          console.error('window.fcmGetToken not available yet');
+        }
+      } else {
+        // Non-iOS: request notification permission first, then get token
+        console.log('Non-iOS, requesting notification permission...');
+        const newPermission = await Notification.requestPermission();
+        console.log('Notification permission result:', newPermission);
+
+        if (newPermission === 'granted') {
+          console.log('Permission granted, calling fcmGetToken...');
+
+          // Call the token function directly (still in user gesture context)
+          if (typeof window.fcmGetToken === 'function') {
+            const success = await window.fcmGetToken();
+            console.log('fcmGetToken result:', success);
+          } else {
+            console.error('window.fcmGetToken not available yet');
+          }
+
+          // Redirect to preferences instead of reloading
+          window.location.href = "{{ $preferencesUrl }}";
+        }
       }
     };
   }

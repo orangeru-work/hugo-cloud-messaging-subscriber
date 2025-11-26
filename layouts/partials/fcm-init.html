@@ -1,33 +1,46 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-app.js";
   import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-messaging.js";
-  import { getFirestore, collection, query, where, getDocs, addDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-firestore.js";
-  import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-auth.js";
 
-  // Get configuration from Hugo params
+  // Get configuration from Hugo params (Params.cloudMessaging)
+  // Only messaging configuration needed - no Firestore API key exposure
   const firebaseConfig = {
-    apiKey: "{{ .apiKey }}",
-    authDomain: "{{ .authDomain }}",
-    projectId: "{{ .projectId }}",
-    storageBucket: "{{ .storageBucket }}",
-    messagingSenderId: "{{ .messagingSenderId }}",
-    appId: "{{ .appId }}",
-    measurementId: "{{ .measurementId }}"
+    apiKey: "{{ .firebase.apiKey }}",
+    authDomain: "{{ .firebase.authDomain }}",
+    projectId: "{{ .firebase.projectId }}",
+    storageBucket: "{{ .firebase.storageBucket }}",
+    messagingSenderId: "{{ .firebase.messagingSenderId }}",
+    appId: "{{ .firebase.appId }}",
+    measurementId: "{{ .firebase.measurementId }}"
   };
 
-  const vapidKey = "{{ .vapidKey }}";
+  const vapidKey = "{{ .firebase.vapidKey }}";
   const userIdKey = "{{ .userIdKey | default "fcmUserId" }}";
   const categoriesKey = "{{ .categoriesKey | default "fcmNotificationCategories" }}";
   const serviceWorkerPath = "{{ .serviceWorkerPath | default "/firebase-messaging-sw.js" }}";
+  const cloudFunctionUrl = "{{ .cloudFunctionUrl }}";
 
   // Get default categories from config
   const defaultCategories = {{ .defaultCategories | default (slice "all") | jsonify }};
 
-  // Initialize Firebase
+  // Initialize Firebase (only for messaging)
   const app = initializeApp(firebaseConfig);
-  const messaging = getMessaging(app);
-  const db = getFirestore(app);
-  const auth = getAuth(app);
+
+  // Check if messaging is supported (not supported on iOS Safari < 16.4 or not in PWA mode)
+  let messaging = null;
+  let fcmSupported = false;
+  try {
+    messaging = getMessaging(app);
+    fcmSupported = true;
+  } catch (err) {
+    console.warn('Firebase Messaging not supported on this browser:', err);
+    // Check if iOS and not in PWA mode
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    const isInStandaloneMode = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    if (isIOS && !isInStandaloneMode) {
+      console.warn('iOS detected: Push notifications require adding this site to your home screen (PWA mode)');
+    }
+  }
 
   // Register and auto-update service worker
   if ('serviceWorker' in navigator) {
@@ -67,102 +80,264 @@
     });
   }
 
-  // Save FCM token to Firestore
+  // Save FCM token via Cloud Function (secure - no API key exposure)
   async function saveFCMToken(token, userId) {
     try {
-      const tokensRef = collection(db, "fcm-tokens");
-
       // Get categories from localStorage (default to configured defaults)
       const savedCategories = localStorage.getItem(categoriesKey);
       const categories = savedCategories ? JSON.parse(savedCategories) : defaultCategories;
 
-      // Check if token already exists
-      const q = query(tokensRef, where("token", "==", token));
-      const querySnapshot = await getDocs(q);
-
-      if (querySnapshot.empty) {
-        // Add new token
-        await addDoc(tokensRef, {
+      // Call Cloud Function to save token
+      const response = await fetch(cloudFunctionUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
           token: token,
           userId: userId || null,
-          categories: categories,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-        console.log("FCM token saved to Firestore");
+          categories: categories
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const result = await response.json();
+
+      if (result.success) {
+        console.log("FCM token saved via Cloud Function:", result.message);
       } else {
-        // Update existing token timestamp and categories
-        querySnapshot.forEach(async (doc) => {
-          await updateDoc(doc.ref, {
-            updatedAt: serverTimestamp(),
-            userId: userId || null,
-            categories: categories
-          });
-        });
-        console.log("FCM token updated in Firestore");
+        console.error("Error saving FCM token:", result.message);
       }
     } catch (error) {
-      console.error("Error saving FCM token to Firestore:", error);
+      console.error("Error calling Cloud Function:", error);
     }
   }
 
-  // Request notification permission and get token
-  async function requestNotificationPermission(userId) {
+  // Get FCM token after permission granted (exposed globally for bell icon)
+  window.fcmGetToken = async function() {
+    console.log('fcmGetToken called');
+    const userId = localStorage.getItem(userIdKey);
+    console.log('userId:', userId);
+
     try {
-      const permission = await Notification.requestPermission();
+      // Check if messaging is available
+      if (!messaging) {
+        console.warn('Firebase Messaging not available on this device');
+        return false;
+      }
 
-      if (permission === "granted") {
-        // Wait for service worker to be ready
-        const registration = await navigator.serviceWorker.ready;
+      // Wait for service worker to be ready
+      console.log('Waiting for service worker...');
+      const registration = await navigator.serviceWorker.ready;
+      console.log('Service worker ready');
 
+      // On iOS, request notification permission first, then push subscription
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+      if (isIOS) {
+        console.log('iOS detected, requesting notification permission first...');
+
+        // Request notification permission if not already granted
+        if (Notification.permission !== 'granted') {
+          const notifPermission = await Notification.requestPermission();
+          console.log('Notification permission result:', notifPermission);
+
+          if (notifPermission !== 'granted') {
+            console.error('Notification permission denied');
+            return false;
+          }
+        }
+
+        // Now request push subscription via pushManager
+        if ('pushManager' in registration) {
+          console.log('Requesting push subscription via pushManager...');
+
+          // Convert VAPID key from base64 string to Uint8Array for pushManager
+          function urlBase64ToUint8Array(base64String) {
+            const padding = '='.repeat((4 - base64String.length % 4) % 4);
+            const base64 = (base64String + padding)
+              .replace(/\-/g, '+')
+              .replace(/_/g, '/');
+            const rawData = window.atob(base64);
+            const outputArray = new Uint8Array(rawData.length);
+            for (let i = 0; i < rawData.length; ++i) {
+              outputArray[i] = rawData.charCodeAt(i);
+            }
+            return outputArray;
+          }
+
+          try {
+            const applicationServerKey = urlBase64ToUint8Array(vapidKey);
+            console.log('Converted VAPID key to Uint8Array');
+
+            const pushSubscription = await registration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: applicationServerKey
+            });
+            console.log('Push subscription successful:', !!pushSubscription);
+          } catch (pushErr) {
+            console.error('Push subscription failed:', pushErr);
+            console.error('Error name:', pushErr.name);
+            console.error('Error message:', pushErr.message);
+
+            // Check if it's actually a permission issue or something else
+            if (pushErr.name === 'NotAllowedError') {
+              console.error('This is a permission denial - iOS blocked or user denied');
+            } else {
+              console.error('This is NOT a permission issue, it\'s:', pushErr.name);
+            }
+
+            return false;
+          }
+        }
+      }
+
+      console.log('Requesting FCM token...');
+      try {
         const currentToken = await getToken(messaging, {
           vapidKey: vapidKey,
           serviceWorkerRegistration: registration
         });
 
+        console.log('getToken completed, token:', currentToken ? 'received' : 'null');
+
         if (currentToken) {
-          console.log("FCM token:", currentToken);
+          console.log("FCM token received:", currentToken.substring(0, 20) + "...");
           await saveFCMToken(currentToken, userId);
+          return true;
         } else {
-          console.log('No registration token available. Request permission to generate one.');
+          console.warn('No registration token available.');
+          return false;
         }
-      } else {
-        console.log('Notification permission denied.');
+      } catch (tokenErr) {
+        // iOS specific: User might have denied push permission
+        console.error('Token error:', tokenErr);
+        if (tokenErr.code === 'messaging/permission-blocked' || tokenErr.message.includes('denied')) {
+          console.error('Push permission denied by user.');
+          console.error('iOS users: To fix this, you must:');
+          console.error('1. Settings → Safari → Advanced → Website Data');
+          console.error('2. Remove this site\'s data');
+          console.error('3. Remove PWA from home screen');
+          console.error('4. Reinstall PWA and enable notifications again');
+          alert('Push notifications were previously denied.\n\nTo enable:\n1. iOS Settings → Safari → Advanced → Website Data\n2. Remove this site\n3. Remove app from home screen\n4. Reinstall and approve notifications');
+        } else {
+          throw tokenErr;
+        }
+        return false;
       }
     } catch (err) {
       console.error('An error occurred while retrieving token:', err);
+      console.error('Error details:', err.message, err.code);
+      return false;
+    }
+  };
+
+  // Sync categories from localStorage to Firestore if notifications already enabled
+  async function syncCategoriesToFirestore() {
+    console.log('syncCategoriesToFirestore called');
+    console.log('messaging available:', !!messaging);
+    console.log('Notification.permission:', Notification.permission);
+
+    if (!messaging) {
+      console.warn('Cannot sync: messaging not available');
+      return;
+    }
+
+    if (Notification.permission !== 'granted') {
+      console.warn('Cannot sync: notification permission not granted');
+      return;
+    }
+
+    try {
+      console.log('Waiting for service worker...');
+      const registration = await navigator.serviceWorker.ready;
+      console.log('Service worker ready, getting token...');
+
+      const currentToken = await getToken(messaging, {
+        vapidKey: vapidKey,
+        serviceWorkerRegistration: registration
+      });
+
+      console.log('Token received:', currentToken ? 'yes' : 'no');
+      if (currentToken) {
+        const userId = localStorage.getItem(userIdKey);
+        console.log('Saving token to Firestore with userId:', userId);
+        await saveFCMToken(currentToken, userId);
+      } else {
+        console.warn('No token received from getToken');
+      }
+    } catch (error) {
+      console.error('Could not sync categories to Firestore:', error);
+      console.error('Error details:', error.message, error.code);
     }
   }
 
-  // Listen for auth state changes and user ID updates
-  onAuthStateChanged(auth, (user) => {
+  // Initialize notifications on page load
+  (async function initNotifications() {
+    console.log('=== FCM Init Starting ===');
+    console.log('User Agent:', navigator.userAgent);
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    const isSimulator = navigator.userAgent.includes('iPhone') && !navigator.userAgent.includes('Mobile/');
+    console.log('Is iOS:', isIOS);
+    console.log('Is Simulator (possible):', isSimulator || 'Unknown');
+    console.log('Is Standalone:', window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone);
+    console.log('FCM Supported:', fcmSupported);
+    console.log('Service Worker Support:', 'serviceWorker' in navigator);
+
+    if (isIOS) {
+      console.warn('NOTE: iOS Web Push has limitations. iOS Simulator may not work properly - test on real device.');
+    }
+
     // Get user ID from localStorage if available
     const userId = localStorage.getItem(userIdKey);
+    console.log('User ID from localStorage:', userId);
 
-    // Request notification permission with user ID
-    requestNotificationPermission(userId);
-  });
+    // Check notification permission status
+    if (!('Notification' in window)) {
+      console.warn('Notifications not supported on this browser');
+      return;
+    }
+
+    console.log('Notification.permission:', Notification.permission);
+
+    if (Notification.permission === 'default') {
+      // Not yet asked - do nothing, wait for user to click bell icon
+      console.log('Notification permission not yet requested');
+    } else if (Notification.permission === 'granted') {
+      // Already granted, sync categories from localStorage to Firestore
+      console.log('Notification permission already granted, syncing categories');
+      await syncCategoriesToFirestore();
+    } else {
+      // Denied
+      console.log('Notification permission denied');
+    }
+  })();
+
 
   // Handle foreground messages (data-only payload)
-  onMessage(messaging, (payload) => {
-    console.log('Foreground message received:', payload);
+  if (messaging) {
+    onMessage(messaging, (payload) => {
+      console.log('Foreground message received:', payload);
 
-    const notificationTitle = payload.data?.title || "Notification";
-    const notificationOptions = {
-      body: payload.data?.body || "",
-      icon: '/favicon.png',
-      badge: '/favicon.png',
-      tag: 'fcm-notification',
-      data: {
-        url: payload.data?.url || '/'
+      const notificationTitle = payload.data?.title || "Notification";
+      const notificationOptions = {
+        body: payload.data?.body || "",
+        icon: '/favicon.png',
+        badge: '/favicon.png',
+        tag: 'fcm-notification',
+        data: {
+          url: payload.data?.url || '/'
+        }
+      };
+
+      // Show notification when app is in foreground using service worker
+      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.ready.then((registration) => {
+          registration.showNotification(notificationTitle, notificationOptions);
+        });
       }
-    };
-
-    // Show notification when app is in foreground using service worker
-    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.ready.then((registration) => {
-        registration.showNotification(notificationTitle, notificationOptions);
-      });
-    }
-  });
+    });
+  }
 </script>

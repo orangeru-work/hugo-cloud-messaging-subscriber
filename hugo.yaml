@@ -6,3 +6,5 @@ module:
       target: static
     - source: content
       target: content
+    - source: assets
+      target: assets
