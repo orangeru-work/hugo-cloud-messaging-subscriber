@@ -5,15 +5,17 @@ importScripts('https://www.gstatic.com/firebasejs/11.9.1/firebase-app-compat.js'
 importScripts('https://www.gstatic.com/firebasejs/11.9.1/firebase-messaging-compat.js');
 
 // Initialize Firebase - UPDATE THESE VALUES
+{{ with .Site.Params.firebaseMessaging -}}
 firebase.initializeApp({
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_AUTH_DOMAIN",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_STORAGE_BUCKET",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID",
-  measurementId: "YOUR_MEASUREMENT_ID"
+  apiKey: ".apiKey",
+  authDomain: ".authDomain",
+  projectId: ".projectId",
+  storageBucket: ".storageBucket",
+  messagingSenderId: ".messagingSenderId",
+  appId: ".appId",
+  measurementId: ".measurementId"
 });
+{{- end }}
 
 const messaging = firebase.messaging();
 

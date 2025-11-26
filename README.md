@@ -68,10 +68,10 @@ Params:
     # ... required config above ...
 
   # User ID localStorage key (default: "fcmUserId")
-  fcmUserIdKey: "wrbcMemberId"
+  fcmUserIdKey: "MemberId"
 
   # Categories localStorage key (default: "fcmNotificationCategories")
-  fcmCategoriesKey: "wrbcNotificationCategories"
+  fcmCategoriesKey: "NotificationCategories"
 
   # Service worker path (default: "/firebase-messaging-sw.js")
   fcmServiceWorkerPath: "/firebase-messaging-sw.js"
@@ -99,12 +99,6 @@ Params:
     - "all"
 ```
 
-### Service Worker Setup
-
-1. Copy `static/firebase-messaging-sw.js` to your project's `static/` folder
-2. Update the Firebase config values in the service worker file
-3. Ensure the file is accessible at `/firebase-messaging-sw.js`
-
 ## Usage
 
 ### Initialize FCM in Your Layout
@@ -127,32 +121,6 @@ Add to your `layouts/partials/head.html` or main layout:
     "preferencesUrl" "/notification-preferences"
   ) }}
 {{ end }}
-```
-
-### Create Notification Preferences Page
-
-Create `content/notification-preferences.md`:
-
-```markdown
----
-title: "Notification Preferences"
----
-
-{{< notification-preferences >}}
-```
-
-Or create `content/notification-preferences.html`:
-
-```html
-<!DOCTYPE html>
-<html>
-<head>
-  <title>Notification Preferences</title>
-</head>
-<body>
-  {{< notification-preferences >}}
-</body>
-</html>
 ```
 
 ## Firestore Structure
