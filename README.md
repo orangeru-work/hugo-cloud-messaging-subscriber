@@ -197,8 +197,19 @@ See the `/examples` directory for:
 
 - Chrome/Edge 90+
 - Firefox 88+
-- Safari 16+ (with limitations)
+- Safari 16.4+ (iOS 16.4+ for iPhone/iPad)
+  - **Note:** iOS Safari only supports push notifications when the site is added to the home screen (PWA)
+  - Web Push API was added in iOS 16.4 (March 2023)
+  - Older iOS versions will gracefully degrade (no errors, just no notifications)
 - Mobile browsers with PWA support
+
+### iOS Requirements
+
+For push notifications to work on iPhone/iPad:
+1. iOS 16.4 or later
+2. Site must be added to home screen (PWA)
+3. User must grant notification permission
+4. Site must be served over HTTPS
 
 ## License
 
