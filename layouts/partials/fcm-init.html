@@ -1,0 +1,168 @@
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-app.js";
+  import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-messaging.js";
+  import { getFirestore, collection, query, where, getDocs, addDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-firestore.js";
+  import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-auth.js";
+
+  // Get configuration from Hugo params
+  const firebaseConfig = {
+    apiKey: "{{ .apiKey }}",
+    authDomain: "{{ .authDomain }}",
+    projectId: "{{ .projectId }}",
+    storageBucket: "{{ .storageBucket }}",
+    messagingSenderId: "{{ .messagingSenderId }}",
+    appId: "{{ .appId }}",
+    measurementId: "{{ .measurementId }}"
+  };
+
+  const vapidKey = "{{ .vapidKey }}";
+  const userIdKey = "{{ .userIdKey | default "fcmUserId" }}";
+  const categoriesKey = "{{ .categoriesKey | default "fcmNotificationCategories" }}";
+  const serviceWorkerPath = "{{ .serviceWorkerPath | default "/firebase-messaging-sw.js" }}";
+
+  // Get default categories from config
+  const defaultCategories = {{ .defaultCategories | default (slice "all") | jsonify }};
+
+  // Initialize Firebase
+  const app = initializeApp(firebaseConfig);
+  const messaging = getMessaging(app);
+  const db = getFirestore(app);
+  const auth = getAuth(app);
+
+  // Register and auto-update service worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register(serviceWorkerPath).then((registration) => {
+      console.log('Service Worker registered');
+
+      // Force update check every time page loads
+      registration.update().catch((err) => {
+        console.log('Service Worker update check failed (may be offline):', err);
+      });
+
+      // If there's a waiting service worker, activate it immediately
+      if (registration.waiting) {
+        registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
+
+      // Listen for new service worker taking over
+      registration.addEventListener('updatefound', () => {
+        const newWorker = registration.installing;
+        newWorker.addEventListener('statechange', () => {
+          if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            console.log('New service worker available, will activate on next visit');
+          }
+        });
+      });
+    }).catch((err) => {
+      console.error('Service Worker registration failed:', err);
+    });
+
+    // Listen for controlling service worker changes - only reload once
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      console.log('Service Worker updated, reloading page');
+      window.location.reload();
+    });
+  }
+
+  // Save FCM token to Firestore
+  async function saveFCMToken(token, userId) {
+    try {
+      const tokensRef = collection(db, "fcm-tokens");
+
+      // Get categories from localStorage (default to configured defaults)
+      const savedCategories = localStorage.getItem(categoriesKey);
+      const categories = savedCategories ? JSON.parse(savedCategories) : defaultCategories;
+
+      // Check if token already exists
+      const q = query(tokensRef, where("token", "==", token));
+      const querySnapshot = await getDocs(q);
+
+      if (querySnapshot.empty) {
+        // Add new token
+        await addDoc(tokensRef, {
+          token: token,
+          userId: userId || null,
+          categories: categories,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        console.log("FCM token saved to Firestore");
+      } else {
+        // Update existing token timestamp and categories
+        querySnapshot.forEach(async (doc) => {
+          await updateDoc(doc.ref, {
+            updatedAt: serverTimestamp(),
+            userId: userId || null,
+            categories: categories
+          });
+        });
+        console.log("FCM token updated in Firestore");
+      }
+    } catch (error) {
+      console.error("Error saving FCM token to Firestore:", error);
+    }
+  }
+
+  // Request notification permission and get token
+  async function requestNotificationPermission(userId) {
+    try {
+      const permission = await Notification.requestPermission();
+
+      if (permission === "granted") {
+        // Wait for service worker to be ready
+        const registration = await navigator.serviceWorker.ready;
+
+        const currentToken = await getToken(messaging, {
+          vapidKey: vapidKey,
+          serviceWorkerRegistration: registration
+        });
+
+        if (currentToken) {
+          console.log("FCM token:", currentToken);
+          await saveFCMToken(currentToken, userId);
+        } else {
+          console.log('No registration token available. Request permission to generate one.');
+        }
+      } else {
+        console.log('Notification permission denied.');
+      }
+    } catch (err) {
+      console.error('An error occurred while retrieving token:', err);
+    }
+  }
+
+  // Listen for auth state changes and user ID updates
+  onAuthStateChanged(auth, (user) => {
+    // Get user ID from localStorage if available
+    const userId = localStorage.getItem(userIdKey);
+
+    // Request notification permission with user ID
+    requestNotificationPermission(userId);
+  });
+
+  // Handle foreground messages (data-only payload)
+  onMessage(messaging, (payload) => {
+    console.log('Foreground message received:', payload);
+
+    const notificationTitle = payload.data?.title || "Notification";
+    const notificationOptions = {
+      body: payload.data?.body || "",
+      icon: '/favicon.png',
+      badge: '/favicon.png',
+      tag: 'fcm-notification',
+      data: {
+        url: payload.data?.url || '/'
+      }
+    };
+
+    // Show notification when app is in foreground using service worker
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.ready.then((registration) => {
+        registration.showNotification(notificationTitle, notificationOptions);
+      });
+    }
+  });
+</script>

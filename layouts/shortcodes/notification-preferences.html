@@ -1,0 +1,137 @@
+{{- $categories := .Site.Params.fcmCategories | default (slice (dict "value" "all" "name" "All" "description" "All notifications")) -}}
+{{- $categoriesKey := .Site.Params.fcmCategoriesKey | default "fcmNotificationCategories" -}}
+
+<style>
+.fcm-preferences-container {
+  max-width: 600px;
+  margin: 2rem auto;
+  padding: 1.5rem;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.fcm-category-option {
+  display: flex;
+  align-items: center;
+  padding: 1rem;
+  margin: 0.5rem 0;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.fcm-category-option:hover {
+  background-color: #f5f5f5;
+}
+
+.fcm-category-option input[type="checkbox"] {
+  margin-right: 1rem;
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+}
+
+.fcm-category-label {
+  flex: 1;
+}
+
+.fcm-category-name {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.fcm-category-description {
+  font-size: 0.9rem;
+  color: #666;
+}
+
+.fcm-save-button {
+  margin-top: 1.5rem;
+  padding: 0.75rem 1.5rem;
+  background-color: #d68a4b;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-size: 1rem;
+  cursor: pointer;
+  width: 100%;
+}
+
+.fcm-save-button:hover {
+  background-color: #c17a3b;
+}
+
+.fcm-status-message {
+  padding: 1rem;
+  margin-top: 1rem;
+  border-radius: 4px;
+  text-align: center;
+}
+
+.fcm-status-message.success {
+  background-color: #d4edda;
+  color: #155724;
+}
+
+.fcm-status-message.error {
+  background-color: #f8d7da;
+  color: #721c24;
+}
+</style>
+
+<div class="fcm-preferences-container">
+  <h2>Choose which notifications you'd like to receive</h2>
+  <p style="color: #666; margin-bottom: 1.5rem;">You can update these preferences at any time. Changes take effect immediately.</p>
+
+  <div id="fcm-categories-list">
+    {{- range $categories }}
+    <label class="fcm-category-option">
+      <input type="checkbox" value="{{ .value }}" checked>
+      <div class="fcm-category-label">
+        <div class="fcm-category-name">{{ .name }}</div>
+        <div class="fcm-category-description">{{ .description }}</div>
+      </div>
+    </label>
+    {{- end }}
+  </div>
+
+  <button class="fcm-save-button" onclick="saveFCMPreferences()">Save Preferences</button>
+
+  <div id="fcm-status-message"></div>
+</div>
+
+<script type="module">
+  const categoriesKey = "{{ $categoriesKey }}";
+
+  // Load saved preferences on page load
+  window.addEventListener('load', () => {
+    const saved = localStorage.getItem(categoriesKey);
+    if (saved) {
+      const categories = JSON.parse(saved);
+      document.querySelectorAll('#fcm-categories-list input[type="checkbox"]').forEach(checkbox => {
+        checkbox.checked = categories.includes(checkbox.value);
+      });
+    }
+  });
+
+  window.saveFCMPreferences = function() {
+    const checkboxes = document.querySelectorAll('#fcm-categories-list input[type="checkbox"]:checked');
+    const selectedCategories = Array.from(checkboxes).map(cb => cb.value);
+
+    // Save to localStorage
+    localStorage.setItem(categoriesKey, JSON.stringify(selectedCategories));
+
+    // Show success message
+    const statusDiv = document.getElementById('fcm-status-message');
+    statusDiv.className = 'fcm-status-message success';
+    statusDiv.textContent = 'Preferences saved! Your notification settings have been updated.';
+
+    // Hide message after 3 seconds
+    setTimeout(() => {
+      statusDiv.className = '';
+      statusDiv.textContent = '';
+    }, 3000);
+  };
+</script>

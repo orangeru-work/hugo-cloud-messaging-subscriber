@@ -1,0 +1,33 @@
+{{- $bellOnIcon := .bellOnIcon | default "/bell.svg" -}}
+{{- $bellOffIcon := .bellOffIcon | default "/bell-off.svg" -}}
+{{- $preferencesUrl := .preferencesUrl | default "/notification-preferences" -}}
+
+<a id="fcm-bell-link" href="{{ $preferencesUrl }}">
+  <img id="fcm-bell" title="checking notification status" style="visibility: hidden; cursor: pointer;"
+    width="50px">
+</a>
+<script type="module">
+  const bell = document.getElementById("fcm-bell")
+  const bellLink = document.getElementById("fcm-bell-link")
+
+  // Check current permission without requesting
+  const permission = Notification.permission;
+
+  if (permission === 'granted') {
+    bell.title = 'notification preferences'
+    bell.src = "{{ $bellOnIcon }}"
+    bellLink.href = "{{ $preferencesUrl }}"
+  } else {
+    bell.title = 'enable notifications';
+    bell.src = "{{ $bellOffIcon }}"
+    bellLink.href = "#"
+    bellLink.onclick = async (e) => {
+      e.preventDefault();
+      const newPermission = await Notification.requestPermission();
+      if (newPermission === 'granted') {
+        window.location.reload();
+      }
+    };
+  }
+  bell.style.visibility = 'visible';
+</script>

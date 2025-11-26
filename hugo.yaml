@@ -1,0 +1,8 @@
+module:
+  mounts:
+    - source: layouts
+      target: layouts
+    - source: static
+      target: static
+    - source: content
+      target: content
