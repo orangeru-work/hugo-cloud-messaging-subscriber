@@ -43,12 +43,30 @@ theme:
 
 ## Configuration
 
+### 1. Deploy the Cloud Function
+
+**IMPORTANT**: Before using this module, you must deploy the included Cloud Function to handle secure token storage. See [DEPLOYMENT.md](DEPLOYMENT.md) for detailed instructions.
+
+```bash
+cd functions
+npm install
+cd ..
+firebase deploy --only functions
+```
+
+After deployment, copy the function URL (e.g., `https://us-central1-YOUR-PROJECT.cloudfunctions.net/saveFCMToken`)
+
+### 2. Configure Hugo
+
 Add to your `hugo.yaml`:
 
 ```yaml
 Params:
   cloudMessaging:
-    # Firebase configuration (required)
+    # Cloud Function URL (required) - Get this after deploying the function
+    cloudFunctionUrl: 'https://us-central1-YOUR-PROJECT-ID.cloudfunctions.net/saveFCMToken'
+
+    # Firebase configuration (required for messaging)
     firebase:
       apiKey: 'YOUR_API_KEY'
       authDomain: 'YOUR_PROJECT.firebaseapp.com'
@@ -135,18 +153,30 @@ Tokens are stored in the `fcm-tokens` collection with this structure:
 
 ## Firestore Security Rules
 
-Add these rules to your Firebase project:
+Since clients no longer directly access Firestore (tokens are managed via Cloud Function), you should restrict Firestore access:
 
 ```javascript
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /fcm-tokens/{tokenId} {
-      allow read, write: if true;
+      // Only allow Cloud Functions to write - no client access needed
+      allow read, write: if false;
     }
   }
 }
 ```
+
+This significantly improves security by preventing any client-side access to your token database.
+
+## Security Features
+
+This module implements security best practices:
+
+- **No API Key Exposure**: Firestore operations are handled by a secure Cloud Function, not client-side code
+- **Restricted Firestore Access**: Security rules prevent direct client access to the token database
+- **Secure Token Management**: All token storage and updates go through the Cloud Function with proper validation
+- **CORS Protection**: Cloud Function can be configured to only accept requests from your domain
 
 ## User ID Tracking
 
@@ -154,10 +184,11 @@ The module looks for a user ID in localStorage to associate tokens with specific
 
 ```yaml
 Params:
-  fcmUserIdKey: "myCustomUserId"
+  cloudMessaging:
+    userIdKey: "myCustomUserId"
 ```
 
-When a user ID is found in localStorage, it's saved with the FCM token, enabling targeted notifications to specific users.
+When a user ID is found in localStorage, it's sent to the Cloud Function and saved with the FCM token, enabling targeted notifications to specific users.
 
 ## Sending Notifications
 
@@ -192,6 +223,15 @@ await admin.messaging().sendEachForMulticast({
 ```
 
 **Important:** This module expects data-only messages (not notification payloads). The service worker handles displaying notifications.
+
+## Deployment
+
+For detailed deployment instructions, see [DEPLOYMENT.md](DEPLOYMENT.md). Key steps:
+
+1. Install Firebase CLI: `npm install -g firebase-tools`
+2. Login to Firebase: `firebase login`
+3. Deploy the Cloud Function: `firebase deploy --only functions`
+4. Copy the function URL and add it to your `hugo.yaml`
 
 ## Examples
 

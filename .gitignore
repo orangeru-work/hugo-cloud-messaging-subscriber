@@ -18,3 +18,10 @@ Thumbs.db
 # Node
 node_modules/
 package-lock.json
+
+# Firebase
+.firebase/
+.firebaserc
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
