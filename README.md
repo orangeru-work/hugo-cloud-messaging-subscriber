@@ -112,6 +112,13 @@ Add to your `layouts/partials/head.html` or main layout:
 {{ end }}
 ```
 
+### Notification Preferences Page
+
+The module includes a notification preferences page at `/notification-preferences` that provides a complete UI for users to manage their category subscriptions. When users save their preferences:
+- Categories are saved to localStorage
+- The FCM token in Firestore is updated with the new categories
+- Changes take effect immediately for future notifications
+
 ## Firestore Structure
 
 Tokens are stored in the `fcm-tokens` collection with this structure:
