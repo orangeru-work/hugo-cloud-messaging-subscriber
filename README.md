@@ -56,7 +56,32 @@ firebase deploy --only functions
 
 After deployment, copy the function URL (e.g., `https://us-central1-YOUR-PROJECT.cloudfunctions.net/saveFCMToken`)
 
-### 2. Configure Hugo
+### 2. Configure Service Worker
+
+Copy the service worker template to your Hugo site's `static/` folder and customize it:
+
+```bash
+# From your Hugo site root
+cp themes/hugo-cloud-messaging-subscriber/static/firebase-messaging-sw.js static/
+```
+
+Edit `static/firebase-messaging-sw.js` and replace the placeholder values with your Firebase configuration:
+
+```javascript
+firebase.initializeApp({
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT",
+  storageBucket: "YOUR_PROJECT.firebasestorage.app",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID",
+  measurementId: "YOUR_MEASUREMENT_ID"
+});
+```
+
+**Note**: The service worker needs the same Firebase configuration as the main app for messaging to work, but it does NOT have access to Firestore, so your API key is only used for Firebase Messaging, not database operations.
+
+### 3. Configure Hugo
 
 Add to your `hugo.yaml`:
 
@@ -173,10 +198,22 @@ This significantly improves security by preventing any client-side access to you
 
 This module implements security best practices:
 
-- **No API Key Exposure**: Firestore operations are handled by a secure Cloud Function, not client-side code
+- **Secure Firestore Access**: Firestore operations are handled by a secure Cloud Function, not client-side code. This prevents unauthorized access to your token database.
 - **Restricted Firestore Access**: Security rules prevent direct client access to the token database
 - **Secure Token Management**: All token storage and updates go through the Cloud Function with proper validation
 - **CORS Protection**: Cloud Function can be configured to only accept requests from your domain
+
+### About Firebase API Key Exposure
+
+The Firebase API key is still visible in the client-side code, but this is **by design** and **safe** for Firebase's security model:
+
+- **Firebase API keys are not secret**: They identify your Firebase project but don't grant access by themselves
+- **Security comes from Firestore Rules**: Access control is enforced by Firestore Security Rules, not the API key
+- **Limited to Messaging Only**: In this implementation, the client-side API key is only used for Firebase Cloud Messaging (FCM) to receive notifications
+- **No Database Access**: Client code cannot access Firestore - all database operations go through the Cloud Function
+- **Protected by Security Rules**: Even if someone has your API key, they cannot read/write your token database because the Firestore rules block all client access
+
+This implementation removes the security vulnerability by ensuring that **database operations** (the sensitive part) go through a secure Cloud Function, while the API key is only used for its intended purpose: identifying your Firebase project for messaging services.
 
 ## User ID Tracking
 
