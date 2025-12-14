@@ -79,7 +79,12 @@ firebase.initializeApp({
 });
 ```
 
-**Note**: The service worker needs the same Firebase configuration as the main app for messaging to work, but it does NOT have access to Firestore, so your API key is only used for Firebase Messaging, not database operations.
+**Important Notes**:
+- The service worker file MUST be in your site's `static/` folder (not the theme's) and manually configured
+- Service workers cannot use Hugo templating because they're served as static files by the browser
+- Use the same Firebase configuration values as in your `hugo.yaml`
+- The service worker does NOT have access to Firestore - it only receives notifications
+- Your API key here is only used for Firebase Messaging, not database operations
 
 ### 3. Configure Hugo
 

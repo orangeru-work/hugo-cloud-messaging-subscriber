@@ -106,10 +106,10 @@ exports.saveFCMToken = functions.https.onRequest(async (req, res) => {
     }
   } catch (error) {
     console.error('Error saving FCM token:', error);
+    // Log full error server-side but only return sanitized message to client
     res.status(500).json({
       success: false,
-      message: 'Internal server error',
-      error: error.message
+      message: 'Internal server error. Please try again later.'
     });
   }
 });
