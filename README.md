@@ -110,6 +110,11 @@ Params:
     # User ID localStorage key (optional, default: "fcmUserId")
     userIdKey: "memberId"
 
+    # Require user ID to show notification bell (optional, default: false)
+    # When true, the bell icon will only be visible if userIdKey exists in localStorage
+    # Useful for limiting notifications to logged-in users only
+    userIdKeyRequired: true
+
     # Categories localStorage key (optional, default: "fcmNotificationCategories")
     categoriesKey: "notificationCategories"
 
@@ -156,9 +161,21 @@ Add to your `layouts/partials/head.html` or main layout:
     "bellOnIcon" "/bell.svg"
     "bellOffIcon" "/bell-off.svg"
     "preferencesUrl" "/notification-preferences"
+    "userIdKey" .Site.Params.cloudMessaging.userIdKey
+    "userIdKeyRequired" .Site.Params.cloudMessaging.userIdKeyRequired
+    "categoriesKey" .Site.Params.cloudMessaging.categoriesKey
   ) }}
 {{ end }}
 ```
+
+**Parameters:**
+- `bellOnIcon` (optional, default: "/bell.svg"): Icon to show when notifications are enabled
+- `bellOffIcon` (optional, default: "/bell-off.svg"): Icon to show when notifications are disabled
+- `preferencesUrl` (optional, default: "/notification-preferences"): URL to the notification preferences page
+- `userIdKey` (optional, default: "fcmUserId"): localStorage key for user ID (should match config)
+- `userIdKeyRequired` (optional, default: false): If true, only show bell when userIdKey exists in localStorage
+- `categoriesKey` (optional, default: "fcmNotificationCategories"): localStorage key for categories (should match config)
+
 
 ### Notification Preferences Page
 
@@ -231,6 +248,23 @@ Params:
 ```
 
 When a user ID is found in localStorage, it's sent to the Cloud Function and saved with the FCM token, enabling targeted notifications to specific users.
+
+### Limiting Notifications to Logged-In Users
+
+You can configure the module to only show the notification bell icon for logged-in users by setting `userIdKeyRequired` to `true`:
+
+```yaml
+Params:
+  cloudMessaging:
+    userIdKey: "memberId"
+    userIdKeyRequired: true
+```
+
+With this configuration:
+- The bell icon will only appear when the specified `userIdKey` exists in localStorage
+- If the user ID is not present, the bell icon will not be shown at all (neither enabled nor disabled state)
+- This is useful for sites where you want to restrict notifications to authenticated users only
+- The behavior is unchanged if `userIdKeyRequired` is false or not set (default behavior)
 
 ## Sending Notifications
 

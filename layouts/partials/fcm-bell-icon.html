@@ -1,6 +1,9 @@
 {{- $bellOnIcon := .bellOnIcon | default "/bell.svg" -}}
 {{- $bellOffIcon := .bellOffIcon | default "/bell-off.svg" -}}
 {{- $preferencesUrl := .preferencesUrl | default "/notification-preferences" -}}
+{{- $userIdKey := .userIdKey | default "fcmUserId" -}}
+{{- $userIdKeyRequired := .userIdKeyRequired | default false -}}
+{{- $categoriesKey := .categoriesKey | default "fcmNotificationCategories" -}}
 
 <a id="fcm-bell-link" href="{{ $preferencesUrl }}">
   <img id="fcm-bell" title="checking notification status" style="visibility: hidden; cursor: pointer;"
@@ -9,18 +12,24 @@
 <script type="module">
   const bell = document.getElementById("fcm-bell")
   const bellLink = document.getElementById("fcm-bell-link")
+  
+  const userIdKey = "{{ $userIdKey }}";
+  const userIdKeyRequired = {{ $userIdKeyRequired }};
+  const categoriesKey = "{{ $categoriesKey }}";
+
+  // Check if user ID is required and if it exists
+  if (userIdKeyRequired) {
+    const userId = localStorage.getItem(userIdKey);
+    if (!userId) {
+      // User ID is required but not present - don't show bell at all
+      console.log('Bell icon: userIdKeyRequired is true but userId not found in localStorage, hiding bell');
+      return;
+    }
+  }
 
   // Check if iOS and not in PWA mode
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const isInStandaloneMode = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
-
-  // Initialize default categories in localStorage if not set
-  const categoriesKey = "wrbcNotificationCategories"; // TODO: get from config
-  const defaultCategories = ["new-content", "reminders", "social", "urgent", "other", "membership"];
-  if (!localStorage.getItem(categoriesKey)) {
-    localStorage.setItem(categoriesKey, JSON.stringify(defaultCategories));
-    console.log('Bell icon: Initialized default categories in localStorage');
-  }
 
   // Check current permission and categories
   const permission = Notification.permission;
