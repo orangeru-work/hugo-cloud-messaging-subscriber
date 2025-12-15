@@ -1,21 +1,22 @@
-// NOTE: This file needs to be customized with your Firebase config
-// Copy this to your static folder and update the config values
+// Firebase Cloud Messaging Service Worker
+// This file needs to be customized with your Firebase configuration
+// 
+// IMPORTANT: Copy this file to your Hugo site's static/ folder and update
+// the Firebase configuration values below with your project's credentials.
 
 importScripts('https://www.gstatic.com/firebasejs/11.9.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/11.9.1/firebase-messaging-compat.js');
 
-// Initialize Firebase - UPDATE THESE VALUES
-{{ with .Site.Params.firebaseMessaging -}}
+// Initialize Firebase - UPDATE THESE VALUES WITH YOUR PROJECT'S CONFIGURATION
 firebase.initializeApp({
-  apiKey: ".apiKey",
-  authDomain: ".authDomain",
-  projectId: ".projectId",
-  storageBucket: ".storageBucket",
-  messagingSenderId: ".messagingSenderId",
-  appId: ".appId",
-  measurementId: ".measurementId"
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT",
+  storageBucket: "YOUR_PROJECT.firebasestorage.app",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID",
+  measurementId: "YOUR_MEASUREMENT_ID"
 });
-{{- end }}
 
 const messaging = firebase.messaging();
 

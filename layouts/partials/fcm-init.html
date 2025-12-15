@@ -1,9 +1,9 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-app.js";
   import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-messaging.js";
-  import { getFirestore, collection, query, where, getDocs, addDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-firestore.js";
 
   // Get configuration from Hugo params (Params.cloudMessaging)
+  // Only messaging configuration needed - no Firestore API key exposure
   const firebaseConfig = {
     apiKey: "{{ .firebase.apiKey }}",
     authDomain: "{{ .firebase.authDomain }}",
@@ -18,13 +18,13 @@
   const userIdKey = "{{ .userIdKey | default "fcmUserId" }}";
   const categoriesKey = "{{ .categoriesKey | default "fcmNotificationCategories" }}";
   const serviceWorkerPath = "{{ .serviceWorkerPath | default "/firebase-messaging-sw.js" }}";
+  const cloudFunctionUrl = "{{ .cloudFunctionUrl }}";
 
   // Get default categories from config
   const defaultCategories = {{ .defaultCategories | default (slice "all") | jsonify }};
 
-  // Initialize Firebase
+  // Initialize Firebase (only for messaging)
   const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
 
   // Check if messaging is supported (not supported on iOS Safari < 16.4 or not in PWA mode)
   let messaging = null;
@@ -80,42 +80,39 @@
     });
   }
 
-  // Save FCM token to Firestore
+  // Save FCM token via Cloud Function (secure - no API key exposure)
   async function saveFCMToken(token, userId) {
     try {
-      const tokensRef = collection(db, "fcm-tokens");
-
       // Get categories from localStorage (default to configured defaults)
       const savedCategories = localStorage.getItem(categoriesKey);
       const categories = savedCategories ? JSON.parse(savedCategories) : defaultCategories;
 
-      // Check if token already exists
-      const q = query(tokensRef, where("token", "==", token));
-      const querySnapshot = await getDocs(q);
-
-      if (querySnapshot.empty) {
-        // Add new token
-        await addDoc(tokensRef, {
+      // Call Cloud Function to save token
+      const response = await fetch(cloudFunctionUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
           token: token,
           userId: userId || null,
-          categories: categories,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-        console.log("FCM token saved to Firestore");
+          categories: categories
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const result = await response.json();
+
+      if (result.success) {
+        console.log("FCM token saved via Cloud Function:", result.message);
       } else {
-        // Update existing token timestamp and categories
-        querySnapshot.forEach(async (doc) => {
-          await updateDoc(doc.ref, {
-            updatedAt: serverTimestamp(),
-            userId: userId || null,
-            categories: categories
-          });
-        });
-        console.log("FCM token updated in Firestore");
+        console.error("Error saving FCM token:", result.message);
       }
     } catch (error) {
-      console.error("Error saving FCM token to Firestore:", error);
+      console.error("Error calling Cloud Function:", error);
     }
   }
 
