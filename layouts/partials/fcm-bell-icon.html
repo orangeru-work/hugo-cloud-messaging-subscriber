@@ -23,6 +23,7 @@
     if (!userId) {
       // User ID is required but not present - don't show bell at all
       console.log('Bell icon: userIdKeyRequired is true but userId not found in localStorage, hiding bell');
+      bellLink.style.display = 'none';
       return;
     }
   }
