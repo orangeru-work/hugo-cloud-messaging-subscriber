@@ -1,6 +1,8 @@
 # FCM Token Manager Cloud Function
 
-This Cloud Function securely manages FCM (Firebase Cloud Messaging) tokens in Firestore without exposing API keys on the client side.
+This Cloud Function manages FCM (Firebase Cloud Messaging) tokens in Firestore.
+
+> ⚠️ This is not part of the Hugo site, use a copy to configure and deploy to your own account.
 
 ## Function: saveFCMToken
 

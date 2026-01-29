@@ -118,7 +118,7 @@ Params:
     # Categories localStorage key (optional, default: "fcmNotificationCategories")
     categoriesKey: "notificationCategories"
 
-    # Service worker path (optional, default: "/firebase-messaging-sw.js")
+    # Service worker path (optional, default: "/assets/js/firebase-messaging-sw.js")
     serviceWorkerPath: "/firebase-messaging-sw.js"
 
     # Notification categories (optional)
